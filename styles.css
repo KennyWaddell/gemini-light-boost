@@ -1,0 +1,243 @@
+/* 1. Reducir animaciones, blurs, sombras y capas GPU */
+html.glb-reduce-effects *,
+html.glb-reduce-effects *::before,
+html.glb-reduce-effects *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  will-change: auto !important;
+}
+
+html.glb-reduce-effects chat-loading-animation,
+html.glb-reduce-effects .mat-ripple-element,
+html.glb-reduce-effects .mat-mdc-button-persistent-ripple,
+html.glb-reduce-effects .mdc-button__ripple {
+  display: none !important;
+}
+
+/* 2. Fondo negro sólido sin gradientes ni glows */
+html.glb-solid-bg,
+html.glb-solid-bg body,
+html.glb-solid-bg chat-app,
+html.glb-solid-bg bard-sidenav-container,
+html.glb-solid-bg chat-window,
+html.glb-solid-bg chat-window.show-lm-background,
+html.glb-solid-bg .chat-container {
+  background: #0a0a0a !important;
+  background-image: none !important;
+}
+
+html.glb-solid-bg .lm-glow,
+html.glb-solid-bg .nl-bg-layer,
+html.glb-solid-bg .nl-blob,
+html.glb-solid-bg .gradient-strip,
+html.glb-solid-bg .top-gradient-container,
+html.glb-solid-bg .bottom-gradient-container {
+  display: none !important;
+}
+
+/* 3. Ocultar apartados extra no usados (mantiene Nuevo chat, Buscar, Imágenes y tus chats) */
+html.glb-hide-extras expandable-section[storagekey="notebooks"],
+html.glb-hide-extras gem-nav-list-item:has(a[href="/students"]),
+html.glb-hide-extras gem-nav-list-item:has(a[href="/scheduled"]),
+html.glb-hide-extras gem-nav-list-item:has(a[href="library"]),
+html.glb-hide-extras gem-nav-list-item:has(a[href="/library"]),
+html.glb-hide-extras chat-spark-toggle,
+html.glb-hide-extras hallucination-disclaimer {
+  display: none !important;
+}
+
+/* 4. Virtualizar mensajes fuera de pantalla en chats largos */
+html.glb-virtualize .conversation-container {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 360px;
+}
+
+/* 5. Aislar caja de texto para reducir recálculo de layout al teclear */
+html.glb-isolate-input input-area-v2 {
+  contain: layout style;
+}
+
+/* 6. Tamaño de letra e interlineado configurables */
+html.glb-custom-font user-query,
+html.glb-custom-font user-query .query-text,
+html.glb-custom-font model-response,
+html.glb-custom-font message-content,
+html.glb-custom-font message-content p,
+html.glb-custom-font message-content li,
+html.glb-custom-font rich-textarea .ql-editor,
+html.glb-custom-font rich-textarea .ql-editor p {
+  font-size: var(--glb-font-size, 17.5px) !important;
+}
+
+html.glb-custom-line-height user-query,
+html.glb-custom-line-height user-query .query-text,
+html.glb-custom-line-height model-response,
+html.glb-custom-line-height message-content,
+html.glb-custom-line-height message-content p,
+html.glb-custom-line-height message-content li,
+html.glb-custom-line-height rich-textarea .ql-editor,
+html.glb-custom-line-height rich-textarea .ql-editor p {
+  line-height: var(--glb-line-height, 1.6) !important;
+}
+
+html.glb-custom-code-font pre,
+html.glb-custom-code-font pre code {
+  font-size: var(--glb-code-font-size, 14px) !important;
+}
+
+html.glb-custom-font-family user-query .query-text,
+html.glb-custom-font-family message-content,
+html.glb-custom-font-family message-content p,
+html.glb-custom-font-family message-content li,
+html.glb-custom-font-family rich-textarea .ql-editor,
+html.glb-custom-font-family rich-textarea .ql-editor p {
+  font-family: var(--glb-font-family) !important;
+}
+
+/* 7. Mensajes propios a ancho completo y ajuste seguro de listas */
+html.glb-custom-font user-query ol,
+html.glb-custom-font user-query ul,
+html.glb-custom-font message-content ol,
+html.glb-custom-font message-content ul {
+  padding-inline-start: 28px !important;
+}
+
+html.glb-full-user-msg user-query .user-query-container,
+html.glb-full-user-msg user-query .query-content,
+html.glb-full-user-msg user-query .user-query-bubble-with-background {
+  max-width: 100% !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  overflow-wrap: anywhere !important;
+}
+
+/* 8. Ajuste de líneas en bloques de código (Code Wrapping) */
+html.glb-code-wrap pre,
+html.glb-code-wrap pre code {
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+  overflow-wrap: anywhere !important;
+}
+
+/* 9. Botón de copiado rápido */
+.glb-fast-copy-wrap {
+  display: flex;
+  justify-content: flex-end;
+  margin: 6px 0 2px 0;
+}
+
+html:not(.glb-fast-copy) .glb-fast-copy-wrap {
+  display: none !important;
+}
+
+.glb-fast-copy-btn {
+  background: #1b1c1d;
+  color: #e3e3e3;
+  border: 1px solid #3c4043;
+  border-radius: 14px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.glb-fast-copy-btn:hover {
+  background: #282a2c;
+  border-color: #5f6368;
+}
+
+/* 10. Navegador lateral de mensajes (---) */
+#glb-msg-nav {
+  position: fixed;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  background: rgba(18, 19, 20, 0.88);
+  border: 1px solid #2e3134;
+  border-radius: 10px;
+  max-height: 76vh;
+  opacity: 1;
+}
+
+#glb-msg-nav.glb-nav-hidden {
+  opacity: 0.28;
+  border-color: #4f6d9a;
+}
+
+#glb-msg-nav:hover {
+  opacity: 1 !important;
+}
+
+html:not(.glb-msg-nav) #glb-msg-nav {
+  display: none !important;
+}
+
+.glb-nav-ctrl {
+  background: #1e2022;
+  color: #d2d6dc;
+  border: 1px solid #3c4043;
+  border-radius: 6px;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.glb-nav-ctrl:hover {
+  background: #2d3033;
+  color: #ffffff;
+}
+
+.glb-nav-counter {
+  font-size: 10px;
+  color: #9aa0a6;
+  margin: 1px 0;
+  user-select: none;
+}
+
+.glb-nav-ticks {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  overflow-y: auto;
+  max-height: 48vh;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+
+.glb-nav-ticks::-webkit-scrollbar {
+  display: none;
+}
+
+.glb-nav-tick {
+  width: 14px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: #5f6368;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.glb-nav-tick:hover,
+.glb-nav-tick.glb-active {
+  width: 20px;
+  background: #8ab4f8;
+}
