@@ -113,6 +113,11 @@
         background: #282a2c;
         border-color: #5f6368;
       }
+
+      .glb-fast-copy-btn:focus-visible {
+        outline: 2px solid #8ab4f8 !important;
+        outline-offset: 2px;
+      }
     `;
 
     const style = document.createElement('style');
@@ -137,20 +142,31 @@
       btn.className = 'glb-fast-copy-btn';
       btn.textContent = '⚡ Copiar rápido';
 
+      let btnTimer = null;
+      const flashLabel = (label, ms) => {
+        btn.textContent = label;
+        if (btnTimer) clearTimeout(btnTimer);
+        btnTimer = setTimeout(() => {
+          btn.textContent = '⚡ Copiar rápido';
+          btnTimer = null;
+        }, ms);
+      };
+
       btn.addEventListener('click', async () => {
         const text = (content.innerText || '').trim();
-        if (!text) return;
+        if (!text) {
+          flashLabel('Sin texto', 1200);
+          return;
+        }
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+          flashLabel('✖ Portapapeles no disponible', 1600);
+          return;
+        }
         try {
           await navigator.clipboard.writeText(text);
-          btn.textContent = '✔ Copiado';
-          setTimeout(() => {
-            btn.textContent = '⚡ Copiar rápido';
-          }, 1200);
+          flashLabel('✔ Copiado', 1200);
         } catch {
-          btn.textContent = '✖ Error al copiar';
-          setTimeout(() => {
-            btn.textContent = '⚡ Copiar rápido';
-          }, 1500);
+          flashLabel('✖ Error al copiar', 1500);
         }
       });
 
@@ -162,14 +178,27 @@
   function setupDomObservers() {
     let sidebarCollapsed = false;
     let lastUrl = location.href;
-    let chatObserverAttached = false;
+    let observedChatWindow = null;
+    let activeChatObserver = null;
     let copyScheduled = false;
+    let routeCollapseTimer = null;
+    let routeReattachTimer = null;
+    let routeReattachRetryTimer = null;
+    let routeClickTimer = null;
+    let routeClickFallbackTimer = null;
 
     const tryCollapseSidebar = () => {
       if (sidebarCollapsed) return true;
       const sidenavOpen = document.querySelector('bard-sidenav.sidenav-open');
-      const closeBtn = document.querySelector('button[aria-label="Cerrar barra lateral"], button[aria-label="Collapse menu"], button[aria-label="Close sidebar"]');
-      if (sidenavOpen && closeBtn) {
+      if (!sidenavOpen) return false;
+      const candidates = [
+        ...document.querySelectorAll(
+          'button[aria-label="Cerrar barra lateral"], button[aria-label="Collapse menu"], button[aria-label="Close sidebar"]'
+        ),
+        ...sidenavOpen.querySelectorAll('button[data-test-id="side-nav-menu-button"], side-nav-menu-button button')
+      ];
+      const closeBtn = candidates.find((el) => el.offsetParent !== null) || candidates[0];
+      if (closeBtn) {
         sidebarCollapsed = true;
         closeBtn.click();
         return true;
@@ -186,44 +215,72 @@
       });
     };
 
-    const onRouteChange = () => {
-      if (location.href === lastUrl) return;
-      lastUrl = location.href;
-      sidebarCollapsed = false;
-      setTimeout(tryCollapseSidebar, 80);
-    };
-
     const attachChatObserver = (bootObserver) => {
-      if (chatObserverAttached) return true;
       const chatWindow = document.querySelector('chat-window');
       if (!chatWindow) return false;
+      if (observedChatWindow === chatWindow && chatWindow.isConnected) return true;
 
-      chatObserverAttached = true;
+      observedChatWindow = chatWindow;
+      if (activeChatObserver) activeChatObserver.disconnect();
       if (bootObserver && sidebarCollapsed) bootObserver.disconnect();
 
       addFastCopyButtons(chatWindow);
-      const chatObserver = new MutationObserver(() => {
+      activeChatObserver = new MutationObserver(() => {
         onRouteChange();
         scheduleFastCopy(chatWindow);
       });
-      chatObserver.observe(chatWindow, { childList: true, subtree: true });
+      activeChatObserver.observe(chatWindow, { childList: true, subtree: true });
       return true;
+    };
+
+    const onRouteChange = () => {
+      if (location.href === lastUrl) return;
+      lastUrl = location.href;
+      if (routeReattachTimer) clearTimeout(routeReattachTimer);
+      if (routeReattachRetryTimer) clearTimeout(routeReattachRetryTimer);
+      routeReattachTimer = setTimeout(() => {
+        routeReattachTimer = null;
+        if (!attachChatObserver(null)) {
+          routeReattachRetryTimer = setTimeout(() => {
+            routeReattachRetryTimer = null;
+            attachChatObserver(null);
+          }, 500);
+        }
+      }, 150);
+      if (routeCollapseTimer) clearTimeout(routeCollapseTimer);
+      sidebarCollapsed = false;
+      routeCollapseTimer = setTimeout(() => {
+        routeCollapseTimer = null;
+        tryCollapseSidebar();
+      }, 80);
     };
 
     const start = () => {
       if (!document.body) return;
 
       window.addEventListener('popstate', onRouteChange);
+      window.addEventListener('hashchange', onRouteChange);
       document.addEventListener('click', (e) => {
-        if (e.target && e.target.closest('bard-sidenav a[href]')) {
-          setTimeout(onRouteChange, 120);
-        }
+        if (!(e.target instanceof Element) || !e.target.closest('bard-sidenav a[href]')) return;
+        const prevUrl = location.href;
+        if (routeClickTimer) clearTimeout(routeClickTimer);
+        if (routeClickFallbackTimer) clearTimeout(routeClickFallbackTimer);
+        routeClickTimer = setTimeout(() => {
+          routeClickTimer = null;
+          onRouteChange();
+          if (location.href === prevUrl) {
+            routeClickFallbackTimer = setTimeout(() => {
+              routeClickFallbackTimer = null;
+              onRouteChange();
+            }, 500);
+          }
+        }, 120);
       }, true);
 
       const bootObserver = new MutationObserver(() => {
         tryCollapseSidebar();
         attachChatObserver(bootObserver);
-        if (sidebarCollapsed && chatObserverAttached) {
+        if (sidebarCollapsed && observedChatWindow) {
           bootObserver.disconnect();
         }
       });
@@ -231,9 +288,9 @@
       tryCollapseSidebar();
       attachChatObserver(bootObserver);
 
-      if (!sidebarCollapsed || !chatObserverAttached) {
+      if (!sidebarCollapsed || !observedChatWindow) {
         bootObserver.observe(document.body, { childList: true, subtree: true });
-        setTimeout(() => bootObserver.disconnect(), 12000);
+        setTimeout(() => bootObserver.disconnect(), 30000);
       }
     };
 

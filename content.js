@@ -1,44 +1,7 @@
 (() => {
   'use strict';
 
-  const FONT_FAMILIES = {
-    default: '',
-    system: 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
-    roboto: "'Roboto', 'Noto Sans', Arial, sans-serif",
-    verdana: "'Verdana', 'DejaVu Sans', Geneva, sans-serif",
-    serif: "'Georgia', 'Liberation Serif', 'Times New Roman', serif",
-    mono: "'DejaVu Sans Mono', 'JetBrains Mono', Consolas, monospace"
-  };
-
-  const DEFAULT_SETTINGS = {
-    solidBg: true,
-    reduceEffects: true,
-    virtualizeChats: true,
-    hideExtras: true,
-    autoCollapseSidebar: true,
-    fastCopy: true,
-    isolateInput: true,
-    codeWrap: true,
-    messageNav: true,
-    fullWidthUserMsg: false,
-    fontFamily: 'default',
-    fontSizePx: 17.5,
-    lineHeight: 1.6,
-    codeFontSizePx: 0
-  };
-
-  const BOOLEAN_KEYS = [
-    'solidBg',
-    'reduceEffects',
-    'virtualizeChats',
-    'hideExtras',
-    'autoCollapseSidebar',
-    'fastCopy',
-    'isolateInput',
-    'codeWrap',
-    'messageNav',
-    'fullWidthUserMsg'
-  ];
+  const { FONT_FAMILIES, DEFAULT_SETTINGS, sanitizeSettings } = globalThis.GLBSettings;
 
   let settings = { ...DEFAULT_SETTINGS };
   let sidebarCollapsed = false;
@@ -48,38 +11,14 @@
   let copyScheduled = false;
   let navScheduled = false;
   let scrollNavScheduled = false;
-  let lastQueryCount = -1;
+  let lastQuerySignature = '';
   let navHideTimer = null;
-
-  function sanitizeSettings(raw) {
-    if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
-    const clean = { ...DEFAULT_SETTINGS };
-
-    for (const key of BOOLEAN_KEYS) {
-      if (typeof raw[key] === 'boolean') clean[key] = raw[key];
-    }
-
-    const fontNum = Number(raw.fontSizePx);
-    if (Number.isFinite(fontNum)) {
-      clean.fontSizePx = fontNum <= 0 ? 0 : Math.min(28, Math.max(12, fontNum));
-    }
-
-    const lineNum = Number(raw.lineHeight);
-    if (Number.isFinite(lineNum)) {
-      clean.lineHeight = lineNum <= 0 ? 0 : Math.min(2.2, Math.max(1.2, Math.round(lineNum * 10) / 10));
-    }
-
-    const codeFontNum = Number(raw.codeFontSizePx);
-    if (Number.isFinite(codeFontNum)) {
-      clean.codeFontSizePx = codeFontNum <= 0 ? 0 : Math.min(24, Math.max(11, codeFontNum));
-    }
-
-    clean.fontFamily = Object.prototype.hasOwnProperty.call(FONT_FAMILIES, raw.fontFamily)
-      ? raw.fontFamily
-      : 'default';
-
-    return clean;
-  }
+  let routeCollapseTimer = null;
+  let routeNavTimer = null;
+  let routeReattachTimer = null;
+  let routeClickTimer = null;
+  let routeClickFallbackTimer = null;
+  let routeReattachRetryTimer = null;
 
   function applySettings() {
     const root = document.documentElement;
@@ -129,7 +68,13 @@
     }
 
     if (settings.fastCopy) addFastCopyButtons(document);
-    if (settings.messageNav) updateMessageNav(true);
+    if (settings.messageNav) {
+      updateMessageNav(true);
+    } else if (navHideTimer) {
+      clearTimeout(navHideTimer);
+      navHideTimer = null;
+      lastQuerySignature = '';
+    }
   }
 
   function addFastCopyButtons(scope = document) {
@@ -149,20 +94,31 @@
       btn.className = 'glb-fast-copy-btn';
       btn.textContent = '⚡ Copiar rápido';
 
+      let btnTimer = null;
+      const flashLabel = (label, ms) => {
+        btn.textContent = label;
+        if (btnTimer) clearTimeout(btnTimer);
+        btnTimer = setTimeout(() => {
+          btn.textContent = '⚡ Copiar rápido';
+          btnTimer = null;
+        }, ms);
+      };
+
       btn.addEventListener('click', async () => {
         const text = (content.innerText || '').trim();
-        if (!text) return;
+        if (!text) {
+          flashLabel('Sin texto', 1200);
+          return;
+        }
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+          flashLabel('✖ Portapapeles no disponible', 1600);
+          return;
+        }
         try {
           await navigator.clipboard.writeText(text);
-          btn.textContent = '✔ Copiado';
-          setTimeout(() => {
-            btn.textContent = '⚡ Copiar rápido';
-          }, 1200);
+          flashLabel('✔ Copiado', 1200);
         } catch {
-          btn.textContent = '✖ Error al copiar';
-          setTimeout(() => {
-            btn.textContent = '⚡ Copiar rápido';
-          }, 1500);
+          flashLabel('✖ Error al copiar', 1500);
         }
       });
 
@@ -173,6 +129,19 @@
 
   function getQueries() {
     return Array.from(document.querySelectorAll('user-query'));
+  }
+
+  function getQueryPreview(queryEl) {
+    const textEl = queryEl.querySelector('.query-text, .query-text-line');
+    const source = textEl ? textEl.textContent : queryEl.textContent;
+    return (source || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function buildQuerySignature(queries) {
+    if (!queries.length) return '0';
+    const first = getQueryPreview(queries[0]).slice(0, 24);
+    const last = getQueryPreview(queries[queries.length - 1]).slice(0, 24);
+    return `${queries.length}:${first}:${last}`;
   }
 
   function getCurrentQueryIndex(queries) {
@@ -196,6 +165,7 @@
     const clamped = Math.max(0, Math.min(queries.length - 1, index));
     queries[clamped].scrollIntoView({ behavior: 'auto', block: 'start' });
     highlightActiveTick(clamped, queries.length);
+    showMessageNavTemporarily();
   }
 
   function highlightActiveTick(activeIdx, total) {
@@ -203,6 +173,12 @@
     if (!nav) return;
     const counter = nav.querySelector('.glb-nav-counter');
     if (counter) counter.textContent = `${activeIdx + 1}/${total}`;
+
+    const prevBtn = nav.querySelector('[data-glb-nav="prev"]');
+    const nextBtn = nav.querySelector('[data-glb-nav="next"]');
+    if (prevBtn) prevBtn.disabled = activeIdx <= 0;
+    if (nextBtn) nextBtn.disabled = activeIdx >= total - 1;
+
     const ticks = nav.querySelectorAll('.glb-nav-tick');
     ticks.forEach((tick, idx) => {
       tick.classList.toggle('glb-active', idx === activeIdx);
@@ -211,11 +187,12 @@
 
   function showMessageNavTemporarily() {
     const nav = document.getElementById('glb-msg-nav');
-    if (!nav) return;
+    if (!nav || !settings.messageNav) return;
     nav.classList.remove('glb-nav-hidden');
     if (navHideTimer) clearTimeout(navHideTimer);
     navHideTimer = setTimeout(() => {
-      if (!nav.matches(':hover')) {
+      navHideTimer = null;
+      if (!nav.matches(':hover') && !nav.matches(':focus-within')) {
         nav.classList.add('glb-nav-hidden');
       }
     }, 5000);
@@ -230,35 +207,44 @@
     nav.id = 'glb-msg-nav';
     nav.setAttribute('aria-label', 'Navegador de mensajes');
     nav.addEventListener('mouseenter', () => {
-      if (navHideTimer) clearTimeout(navHideTimer);
+      if (navHideTimer) {
+        clearTimeout(navHideTimer);
+        navHideTimer = null;
+      }
       nav.classList.remove('glb-nav-hidden');
     });
-    nav.addEventListener('mouseleave', () => {
-      showMessageNavTemporarily();
+    nav.addEventListener('mouseleave', showMessageNavTemporarily);
+    nav.addEventListener('focusin', () => {
+      if (navHideTimer) {
+        clearTimeout(navHideTimer);
+        navHideTimer = null;
+      }
+      nav.classList.remove('glb-nav-hidden');
     });
+    nav.addEventListener('focusout', showMessageNavTemporarily);
 
-    const makeCtrl = (label, title, onClick) => {
+    const makeCtrl = (label, title, roleKey, onClick) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'glb-nav-ctrl';
       btn.textContent = label;
       btn.title = title;
+      btn.setAttribute('aria-label', title);
+      if (roleKey) btn.dataset.glbNav = roleKey;
       btn.addEventListener('click', onClick);
       return btn;
     };
 
     nav.appendChild(
-      makeCtrl('1º', 'Ir al primer mensaje', () => {
-        const queries = getQueries();
-        scrollToQuery(queries, 0);
+      makeCtrl('1º', 'Ir al primer mensaje', 'first', () => {
+        scrollToQuery(getQueries(), 0);
       })
     );
 
     nav.appendChild(
-      makeCtrl('▲', 'Mensaje anterior', () => {
+      makeCtrl('▲', 'Mensaje anterior', 'prev', () => {
         const queries = getQueries();
-        const curr = getCurrentQueryIndex(queries);
-        scrollToQuery(queries, curr - 1);
+        scrollToQuery(queries, getCurrentQueryIndex(queries) - 1);
       })
     );
 
@@ -272,21 +258,21 @@
     nav.appendChild(ticks);
 
     nav.appendChild(
-      makeCtrl('▼', 'Mensaje siguiente', () => {
+      makeCtrl('▼', 'Mensaje siguiente', 'next', () => {
         const queries = getQueries();
-        const curr = getCurrentQueryIndex(queries);
-        scrollToQuery(queries, curr + 1);
+        scrollToQuery(queries, getCurrentQueryIndex(queries) + 1);
       })
     );
 
     nav.appendChild(
-      makeCtrl('Fin', 'Ir al último mensaje', () => {
+      makeCtrl('Fin', 'Ir al último mensaje', 'last', () => {
         const queries = getQueries();
         if (!queries.length) return;
         const responses = document.querySelectorAll('model-response');
         const lastTarget = responses.length ? responses[responses.length - 1] : queries[queries.length - 1];
         lastTarget.scrollIntoView({ behavior: 'auto', block: 'end' });
         highlightActiveTick(queries.length - 1, queries.length);
+        showMessageNavTemporarily();
       })
     );
 
@@ -297,8 +283,9 @@
   function updateMessageNav(force = false) {
     if (!settings.messageNav || !document.body) return;
     const queries = getQueries();
-    if (!force && queries.length === lastQueryCount) return;
-    lastQueryCount = queries.length;
+    const signature = buildQuerySignature(queries);
+    if (!force && signature === lastQuerySignature) return;
+    lastQuerySignature = signature;
 
     const nav = ensureMessageNav();
     if (!nav) return;
@@ -310,11 +297,13 @@
     while (ticks.firstChild) ticks.removeChild(ticks.firstChild);
 
     queries.forEach((q, idx) => {
-      const preview = (q.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      const preview = getQueryPreview(q).slice(0, 60);
       const tick = document.createElement('button');
       tick.type = 'button';
       tick.className = 'glb-nav-tick';
-      tick.title = `${idx + 1}. ${preview || 'Mensaje'}`;
+      const label = `${idx + 1}. ${preview || 'Mensaje'}`;
+      tick.title = label;
+      tick.setAttribute('aria-label', label);
       tick.addEventListener('click', () => {
         scrollToQuery(getQueries(), idx);
       });
@@ -331,11 +320,13 @@
     if (!settings.autoCollapseSidebar || sidebarCollapsed) return true;
     const sidenavOpen = document.querySelector('bard-sidenav.sidenav-open');
     if (!sidenavOpen) return false;
-    const closeBtn =
-      document.querySelector(
+    const candidates = [
+      ...document.querySelectorAll(
         'button[aria-label="Cerrar barra lateral"], button[aria-label="Collapse menu"], button[aria-label="Close sidebar"]'
-      ) ||
-      sidenavOpen.querySelector('button[data-test-id="side-nav-menu-button"], side-nav-menu-button button');
+      ),
+      ...sidenavOpen.querySelectorAll('button[data-test-id="side-nav-menu-button"], side-nav-menu-button button')
+    ];
+    const closeBtn = candidates.find((el) => el.offsetParent !== null) || candidates[0];
     if (closeBtn) {
       sidebarCollapsed = true;
       closeBtn.click();
@@ -347,11 +338,35 @@
   function onRouteChange() {
     if (location.href === lastUrl) return;
     lastUrl = location.href;
-    lastQueryCount = -1;
-    if (settings.messageNav) setTimeout(() => updateMessageNav(true), 200);
+    lastQuerySignature = '';
+
+    if (routeReattachTimer) clearTimeout(routeReattachTimer);
+    if (routeReattachRetryTimer) clearTimeout(routeReattachRetryTimer);
+    routeReattachTimer = setTimeout(() => {
+      routeReattachTimer = null;
+      if (!attachChatObserver(null)) {
+        routeReattachRetryTimer = setTimeout(() => {
+          routeReattachRetryTimer = null;
+          attachChatObserver(null);
+        }, 500);
+      }
+    }, 150);
+
+    if (routeNavTimer) clearTimeout(routeNavTimer);
+    if (settings.messageNav) {
+      routeNavTimer = setTimeout(() => {
+        routeNavTimer = null;
+        updateMessageNav(true);
+      }, 220);
+    }
+
+    if (routeCollapseTimer) clearTimeout(routeCollapseTimer);
     if (!settings.autoCollapseSidebar) return;
     sidebarCollapsed = false;
-    setTimeout(tryCollapseSidebar, 80);
+    routeCollapseTimer = setTimeout(() => {
+      routeCollapseTimer = null;
+      tryCollapseSidebar();
+    }, 80);
   }
 
   function scheduleChatUpdates(scope) {
@@ -374,7 +389,7 @@
   function attachChatObserver(bootObserver) {
     const chatWindow = document.querySelector('chat-window');
     if (!chatWindow) return false;
-    if (observedChatWindow === chatWindow) return true;
+    if (observedChatWindow === chatWindow && chatWindow.isConnected) return true;
 
     observedChatWindow = chatWindow;
     if (activeChatObserver) activeChatObserver.disconnect();
@@ -396,12 +411,19 @@
     if (!document.body) return;
 
     window.addEventListener('popstate', onRouteChange);
+    window.addEventListener('hashchange', onRouteChange);
     document.addEventListener(
       'scroll',
       (e) => {
         if (!settings.messageNav || scrollNavScheduled) return;
         const t = e.target;
-        if (!t || (t !== document && !t.matches?.('infinite-scroller.chat-history, #chat-history, .chat-history-scroll-container'))) {
+        if (
+          !t ||
+          (t !== document &&
+            t !== document.documentElement &&
+            !(t instanceof Element &&
+              t.matches('infinite-scroller.chat-history, #chat-history, .chat-history-scroll-container')))
+        ) {
           return;
         }
         scrollNavScheduled = true;
@@ -418,9 +440,20 @@
     document.addEventListener(
       'click',
       (e) => {
-        if (e.target && e.target.closest('bard-sidenav a[href]')) {
-          setTimeout(onRouteChange, 120);
-        }
+        if (!(e.target instanceof Element) || !e.target.closest('bard-sidenav a[href]')) return;
+        const prevUrl = location.href;
+        if (routeClickTimer) clearTimeout(routeClickTimer);
+        if (routeClickFallbackTimer) clearTimeout(routeClickFallbackTimer);
+        routeClickTimer = setTimeout(() => {
+          routeClickTimer = null;
+          onRouteChange();
+          if (location.href === prevUrl) {
+            routeClickFallbackTimer = setTimeout(() => {
+              routeClickFallbackTimer = null;
+              onRouteChange();
+            }, 500);
+          }
+        }, 120);
       },
       true
     );
@@ -438,7 +471,7 @@
 
     if ((!sidebarCollapsed && settings.autoCollapseSidebar) || !observedChatWindow) {
       bootObserver.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => bootObserver.disconnect(), 12000);
+      setTimeout(() => bootObserver.disconnect(), 30000);
     }
   }
 
@@ -446,6 +479,7 @@
 
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     chrome.storage.local.get(DEFAULT_SETTINGS, (stored) => {
+      if (chrome.runtime && chrome.runtime.lastError) return;
       settings = sanitizeSettings(stored);
       applySettings();
     });
@@ -454,7 +488,11 @@
       if (areaName !== 'local') return;
       const next = { ...settings };
       for (const [key, change] of Object.entries(changes)) {
-        next[key] = change.newValue;
+        if (Object.prototype.hasOwnProperty.call(change, 'newValue')) {
+          next[key] = change.newValue;
+        } else {
+          delete next[key];
+        }
       }
       settings = sanitizeSettings(next);
       applySettings();

@@ -15,7 +15,7 @@ Extensión ligera (Manifest V3) para mejorar el rendimiento, la legibilidad y la
 - **Barra lateral y limpieza:** opción para ocultar secciones extra (Cuadernos, Estudiantes, Programado, Biblioteca, selector Tarea y aviso inferior) manteniendo *Nuevo chat*, *Buscar*, *Imágenes* y tus chats; además puede auto-cerrar la barra al abrir o cambiar de chat.
 - **Privacidad total:** sin telemetría, sin peticiones externas y sin permisos de red; solo usa `storage` local del navegador.
 
-## Instalación en Brave / Chrome / Edge
+## Instalación en Brave / Chrome / Edge (Chromium 105+)
 1. Descarga o clona esta carpeta en tu equipo.
 2. Abre `brave://extensions` (o `chrome://extensions`) y activa el **Modo de desarrollador**.
 3. Haz clic en **Cargar descomprimida** (*Load unpacked*) y selecciona la carpeta `gemini-light-boost` (la que contiene `manifest.json`).

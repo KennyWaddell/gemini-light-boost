@@ -104,7 +104,11 @@ html.glb-custom-font-family rich-textarea .ql-editor p {
 html.glb-custom-font user-query ol,
 html.glb-custom-font user-query ul,
 html.glb-custom-font message-content ol,
-html.glb-custom-font message-content ul {
+html.glb-custom-font message-content ul,
+html.glb-custom-font-family user-query ol,
+html.glb-custom-font-family user-query ul,
+html.glb-custom-font-family message-content ol,
+html.glb-custom-font-family message-content ul {
   padding-inline-start: 28px !important;
 }
 
@@ -153,10 +157,25 @@ html:not(.glb-fast-copy) .glb-fast-copy-wrap {
   border-color: #5f6368;
 }
 
+.glb-fast-copy-btn:focus-visible,
+.glb-nav-ctrl:focus-visible,
+.glb-nav-tick:focus-visible {
+  outline: 2px solid #8ab4f8 !important;
+  outline-offset: 2px;
+}
+
 /* 10. Navegador lateral de mensajes (---) */
+html.glb-msg-nav user-query {
+  scroll-margin-top: 72px;
+}
+
+html.glb-msg-nav model-response {
+  scroll-margin-bottom: 110px;
+}
+
 #glb-msg-nav {
   position: fixed;
-  right: 8px;
+  right: 14px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 9999;
@@ -170,6 +189,7 @@ html:not(.glb-fast-copy) .glb-fast-copy-wrap {
   border-radius: 10px;
   max-height: 76vh;
   opacity: 1;
+  box-sizing: border-box;
 }
 
 #glb-msg-nav.glb-nav-hidden {
@@ -177,7 +197,8 @@ html:not(.glb-fast-copy) .glb-fast-copy-wrap {
   border-color: #4f6d9a;
 }
 
-#glb-msg-nav:hover {
+#glb-msg-nav:hover,
+#glb-msg-nav:focus-within {
   opacity: 1 !important;
 }
 
@@ -198,9 +219,14 @@ html:not(.glb-msg-nav) #glb-msg-nav {
   cursor: pointer;
 }
 
-.glb-nav-ctrl:hover {
+.glb-nav-ctrl:hover:not(:disabled) {
   background: #2d3033;
   color: #ffffff;
+}
+
+.glb-nav-ctrl:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .glb-nav-counter {

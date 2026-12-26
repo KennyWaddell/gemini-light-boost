@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gemini Light Boost</title>
   <link rel="stylesheet" href="popup.css">
+  <script src="settings.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
 <body>
@@ -71,15 +72,15 @@
       </label>
       <label class="row number-row" for="fontSizePx">
         <span>Letra del chat (px, 0 = original)</span>
-        <input type="number" id="fontSizePx" min="0" max="28" step="0.5">
+        <input type="number" id="fontSizePx" min="0" max="28" step="0.5" title="0 = original de Gemini, o entre 12 y 28 px">
       </label>
       <label class="row number-row" for="lineHeight">
         <span>Interlineado (0 = original)</span>
-        <input type="number" id="lineHeight" min="0" max="2.2" step="0.1">
+        <input type="number" id="lineHeight" min="0" max="2.2" step="0.1" title="0 = original de Gemini, o entre 1.2 y 2.2">
       </label>
       <label class="row number-row" for="codeFontSizePx">
         <span>Letra en código (px, 0 = original)</span>
-        <input type="number" id="codeFontSizePx" min="0" max="24" step="0.5">
+        <input type="number" id="codeFontSizePx" min="0" max="24" step="0.5" title="0 = original de Gemini, o entre 11 y 24 px">
       </label>
     </section>
 

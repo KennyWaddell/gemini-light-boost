@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "Gemini Light Boost",
   "version": "1.0.0",
+  "minimum_chrome_version": "105",
   "author": "Kenny Waddell",
   "homepage_url": "https://github.com/KennyWaddell/",
   "description": "Aligera gemini.google.com en equipos modestos: fondo negro sólido, menos animaciones, tipografía personalizable, navegador de mensajes y copiado rápido. Hecha con cariño por Kenny Waddell.",
@@ -22,6 +23,7 @@
         "styles.css"
       ],
       "js": [
+        "settings.js",
         "content.js"
       ],
       "run_at": "document_start"
